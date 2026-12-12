@@ -1,0 +1,5 @@
+packages <- c("data.table","fastcmprsk","riskRegression","ranger","prodlim","survival","ggplot2","splines")
+reference <- c("1.18.0","1.26.1","2026.3.11","0.18.0","2026.3.11","3.8.3","3.5.2","4.4.3")
+current <- vapply(packages,function(p)as.character(utils::packageVersion(p)),character(1))
+versions <- data.frame(package=c("R",packages),reference=c("4.4.3",reference),installed=c(as.character(getRversion()),current))
+utils::write.csv(versions,"results/control/R_versions.csv",row.names=FALSE)
