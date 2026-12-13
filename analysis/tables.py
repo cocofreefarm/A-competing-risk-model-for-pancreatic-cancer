@@ -29,16 +29,16 @@ pooled[pooled.model.isin(["C0", "M1", "integer", "Forest", "M1-Forest", "M1-inte
 ).to_csv(TABLES / "Table3_GeographicValidation.csv", index=False)
 for inp, name in [
     ("integer_points", "Table4_IntegerPoints"),
-    ("integer_risk_lookup", "Table4_TotalToRisk"),
+    ("integer_risk_lookup", "S10_TotalToRisk"),
     ("apparent_update", "Table5_ModelUpdate"),
-    ("enrichment_display", "S4_RiskGroups"),
-    ("early_case_sensitivity", "S7_EarlyCases"),
-    ("older_region_support", "S8_OlderSupport"),
+    ("enrichment_display", "RiskGroups"),
+    ("early_case_sensitivity", "S8_EarlyCases"),
+    ("older_region_support", "S9_OlderSupport"),
     ("regional_meta", "RegionalRandomEffects"),
     ("decision_selected_thresholds", "NetBenefitThresholds"),
 ]:
     pd.read_csv(OUT / (inp + ".csv")).to_csv(TABLES / (name + ".csv"), index=False)
-performance.query("scope=='age'").to_csv(TABLES / "S8_OlderValidation.csv", index=False)
+performance.query("scope=='age'").to_csv(TABLES / "S9_OlderValidation.csv", index=False)
 performance.query("scope=='region'").to_csv(TABLES / "RegionalValidation.csv", index=False)
 risk = pd.read_csv(OUT / "enrichment.csv")
 keys = ["scope", "group", "years", "fraction"]
@@ -122,10 +122,6 @@ protocol = [
     (
         "wald",
         "Full-cohort Fine-Gray model; participant sandwich with censoring-distribution influence. All coefficients for the five additional predictors are tested jointly",
-    ),
-    (
-        "historical_intervals",
-        "Archived model scripts use conf.int=FALSE. Turning on the installed riskRegression analytic intervals does not recover the four published intervals. The archived calculation remains unidentified; revised intervals use paired resampling of held-out predictions",
     ),
     (
         "endpoint",

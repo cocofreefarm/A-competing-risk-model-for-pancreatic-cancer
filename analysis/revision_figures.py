@@ -3,14 +3,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.ticker import MaxNLocator
 import numpy as np
 import pandas as pd
-from PIL import Image
 import submission_figures as original
 
 DATA = Path("results/revision")
-BUILD = DATA / "figures"
 C = original.C
 COLORS = {
     "C0": C["blue"],
@@ -21,33 +18,15 @@ COLORS = {
 }
 LABEL = {
     "C0": "Age and sex (C0)",
-    "M1": "Seven predictors (M1)",
+    "M1": "Primary (M1)",
     "integer": "Integer score",
     "Forest": "Survival forest",
 }
 
 
-def finish(fig, name):
-    BUILD.mkdir(parents=True, exist_ok=True)
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
-    for item in fig.findobj(matplotlib.text.Text):
-        if not item.get_visible() or not item.get_text() or item.get_clip_on():
-            continue
-        box = item.get_window_extent(renderer)
-        if box.x0 < -2 or box.y0 < -2 or box.x1 > fig.bbox.x1 + 2 or box.y1 > fig.bbox.y1 + 2:
-            raise ValueError(f"Text outside {name}: {item.get_text()}")
-    path = BUILD / (name + ".tiff")
-    fig.savefig(path, dpi=600, pil_kwargs={"compression": "tiff_lzw"})
-    plt.close(fig)
-    with Image.open(path) as im:
-        rgb = im.convert("RGB")
-    rgb.save(path, compression="tiff_lzw", dpi=(600, 600))
-
-
 def composite(perf, enrich):
     r = pd.read_csv("results/csv/region_summary.csv").sort_values("region_index")
-    fig = plt.figure(figsize=(8.6, 7.4))
+    fig = plt.figure(figsize=(7.5, 7.4))
     original.panel(fig, 0.03, 0.97, "A", "Participants and events by study region", size=9.5)
     original.panel(fig, 0.57, 0.97, "B", "Regional AUC differences", size=9.5)
     original.panel(fig, 0.03, 0.454, "C", "Geographic validation", size=9.5)
@@ -61,7 +40,7 @@ def composite(perf, enrich):
     b.hlines(y, d.lower, d.upper, color=C["line"])
     b.scatter(d.value, y, s=19, color=C["teal"])
     b.axvline(0, color=C["muted"], ls="--", lw=0.8)
-    b.set_yticks(y, r.region_name, fontsize=7.8)
+    b.set_yticks(y, r.region_name, fontsize=7.5)
     b.set_xlabel("10-year AUC difference (M1 minus C0)", fontsize=8.4, labelpad=8)
     c = original.clean(fig.add_axes([0.228, 0.115, 0.277, 0.259]), "x")
     m = ["C0", "M1", "integer", "Forest"]
@@ -76,7 +55,7 @@ def composite(perf, enrich):
     c.invert_yaxis()
     c.set_xlim(v.lower.min() - 0.013, v.upper.max() + 0.046)
     c.set_xlabel("10-year AUC (95% CI)")
-    ax = original.clean(fig.add_axes([0.642, 0.115, 0.331, 0.259]), "y")
+    ax = original.clean(fig.add_axes([0.627, 0.115, 0.35, 0.259]), "y")
     loc = np.arange(3)
     for j, k in enumerate(m):
         v = enrich.query("scope=='pooled' and years==10 and model==@k").sort_values("fraction")
@@ -88,81 +67,12 @@ def composite(perf, enrich):
             color=COLORS[k],
         )
         for x, height in zip(loc + (j - 1.5) * 0.19, v.enrichment):
-            ax.text(x, height + 0.035, f"{height:.2f}", ha="center", va="bottom", fontsize=6.2)
+            ax.text(x, height + 0.05, f"{height:.2f}", ha="center", va="bottom", rotation=90, fontsize=7.7)
     ax.set_xticks(loc, ["Top 1%", "Top 5%", "Top 10%"])
     ax.set_ylabel("Observed risk / overall risk")
-    ax.set_ylim(0, ax.get_ylim()[1] * 1.28)
+    ax.set_ylim(0, ax.get_ylim()[1] * 1.33)
     ax.legend(ncol=2, fontsize=7, loc="upper right", columnspacing=0.8, handlelength=1.1)
-    finish(fig, "Figure2_CompositeModelSummary_10Year")
-
-
-def calibration(dec, years):
-    axes_n = 2 if years == 10 else 1
-    fig, axes = plt.subplots(
-        1, axes_n, figsize=(7.8 if axes_n == 2 else 4.9, 4.1), layout="constrained", squeeze=False
-    )
-    ax = axes[0, 0]
-    for m, marker in [("C0", "s"), ("M1", "o")]:
-        d = dec.query("scope=='pooled' and years==@years and model==@m").sort_values("decile")
-        ax.plot(
-            100 * d.predicted,
-            100 * d.observed,
-            marker=marker,
-            markersize=4,
-            lw=1.3,
-            color=COLORS[m],
-            label=m,
-        )
-    ax.set_title("Geographic validation", loc="left")
-    if axes_n == 2:
-        a = axes[0, 1]
-        for f, m, lab in [
-            ("m1_calibration", "M1", "Original M1"),
-            ("m1_recalibrated_calibration", "Update", "Updated M1"),
-        ]:
-            d = (
-                pd.read_csv(Path("results/csv") / (f + ".csv"))
-                .query("horizon=='10_year'")
-                .sort_values("calibration_decile")
-            )
-            a.plot(
-                100 * d.predicted_mean,
-                100 * d.observed_risk,
-                marker="o" if m == "M1" else "^",
-                markersize=4,
-                lw=1.3,
-                color=COLORS[m],
-                label=lab,
-            )
-        a.set_title("Model update on the same data", loc="left")
-        ratios = pd.read_csv("results/csv/recalibration_summary.csv").set_index("metric").value
-        before = ratios["original_top_decile_pred_obs_ratio_10_year"]
-        after = ratios["recalibrated_top_decile_pred_obs_ratio_10_year"]
-        a.text(
-            0.97,
-            0.04,
-            f"Highest decile, predicted / observed\nOriginal {before:.2f}   Updated {after:.2f}",
-            ha="right",
-            va="bottom",
-            transform=a.transAxes,
-            fontsize=8,
-        )
-    limit = max(max(a.get_xlim()[1], a.get_ylim()[1]) for a in axes.flat)
-    for a in axes.flat:
-        original.clean(a, "both")
-        a.plot([0, limit], [0, limit], ls="--", lw=0.8, color=C["line"], zorder=0)
-        a.set(
-            xlim=(0, limit),
-            ylim=(0, limit),
-            aspect="equal",
-            xlabel=f"Mean predicted {years}-year risk (%)",
-            ylabel=f"Observed {years}-year risk (%)",
-        )
-        a.legend(loc="upper left")
-    finish(
-        fig,
-        "Figure3_Calibration_10Year" if years == 10 else "SupplementaryFigureS2_Calibration_5Year",
-    )
+    original.save(fig, "Fig2", {})
 
 
 def plot_net_benefit(a, d, years):
@@ -184,59 +94,53 @@ def plot_net_benefit(a, d, years):
     a.legend(ncol=2)
 
 
-def decision(data, years):
-    fig, (a, b) = plt.subplots(
-        2, 1, figsize=(6.5, 5.7), height_ratios=[1.3, 1], sharex=True, layout="constrained"
-    )
-    d = data.query("years==@years")
-    plot_net_benefit(a, d, years)
-    a.set_title("A. First-stage risk stratification", loc="left")
-    v = d[d.model == "M1-C0"]
-    b.axhline(0, color=C["muted"], ls="--", lw=0.8)
-    b.fill_between(
-        v.threshold.to_numpy() * 100,
-        v.lower_per_100000.to_numpy(),
-        v.upper_per_100000.to_numpy(),
-        color=C["teal"],
-        alpha=0.17,
-        label="Pointwise 95% CI",
-    )
-    b.plot(v.threshold * 100, v.net_per_100000, color=C["teal"], label="M1 minus C0")
-    b.set_title("B. Increment over age and sex", loc="left")
-    b.set_xlabel(f"{years}-year risk threshold (%)")
-    b.set_ylabel("Difference per 100,000")
-    b.legend()
-    for ax in (a, b):
-        original.clean(ax, "y")
-    finish(
-        fig,
-        (
-            "Figure4_DecisionCurve_10Year"
-            if years == 10
-            else "SupplementaryFigureS3_DecisionCurve_5Year"
-        ),
-    )
-
-
 def supplementary_decision_curve(data):
-    fig, ax = plt.subplots(figsize=(6.5, 3.35), layout="constrained")
-    plot_net_benefit(ax, data[data.years == 10], 10)
-    ax.set_title("First-stage risk stratification", loc="left")
-    ax.set_xlabel("10-year risk threshold (%)")
+    fig, (ax, b) = plt.subplots(2, 1, figsize=(6.5, 5.8), height_ratios=[1.15, 1],
+                                sharex=True, layout="constrained")
+    d = data[data.years == 10]
+    plot_net_benefit(ax, d, 10)
+    ax.set_title("A. Net benefit at 10 years", loc="left")
     original.clean(ax, "y")
-    finish(fig, "SupplementaryFigureS6_DecisionCurveComparison_10Year")
+    v = d[d.model == "M1-C0"].sort_values("threshold")
+    x = v.threshold.to_numpy() * 100
+    b.axhline(0, color=C["muted"], ls="--", lw=0.9)
+    b.fill_between(x, v.lower_per_100000.to_numpy(), v.upper_per_100000.to_numpy(),
+                   color=C["teal"], alpha=0.18, label="Pointwise 95% CI")
+    b.plot(x, v.net_per_100000, color=C["teal"], label="M1 minus C0")
+    b.set_title("B. Paired difference in net benefit", loc="left")
+    b.set_xlabel("10-year risk threshold (%)")
+    b.set_ylabel("Difference per 100,000")
+    b.legend(ncol=2)
+    original.clean(b, "y")
+    original.save(fig, "S4_Fig", {})
+
+
+def supplementary_calibration(dec):
+    fig, ax = plt.subplots(figsize=(4.95, 4.75), layout="constrained")
+    original.clean(ax, "both")
+    ax.plot([0, 0.4], [0, 0.4], "--", lw=1, color=C["muted"])
+    for model, marker in [("C0", "s"), ("M1", "o")]:
+        d = dec.query("scope=='pooled' and years==10 and model==@model").sort_values("decile")
+        ax.plot(100 * d.predicted, 100 * d.observed, marker=marker, markersize=5,
+                lw=1.5, color=COLORS[model], label=LABEL[model])
+    ax.set(xlim=(0, 0.4), ylim=(0, 0.4), aspect="equal",
+           xlabel="Mean predicted 10-year risk (%)", ylabel="Observed 10-year risk (%)")
+    ax.set_title("Ten-year calibration by risk decile", loc="left")
+    ax.legend(loc="upper left")
+    original.save(fig, "S2_Fig", {})
 
 
 def main():
-    perf = pd.read_csv(DATA / "performance.csv")
-    enrich = pd.read_csv(DATA / "enrichment.csv")
-    dec = pd.read_csv(DATA / "calibration_deciles.csv")
-    dca = pd.read_csv(DATA / "decision_curves.csv")
-    composite(perf, enrich)
-    for years in (5, 10):
-        calibration(dec, years)
-        decision(dca, years)
-    supplementary_decision_curve(dca)
+    original.figure1()
+    composite(pd.read_csv(DATA / "performance.csv"), pd.read_csv(DATA / "enrichment.csv"))
+    original.figure3()
+    original.decision_curve("10_year", "Fig4", "Ten-year decision-curve analysis")
+    original.spline()
+    supplementary_calibration(pd.read_csv(DATA / "calibration_deciles.csv"))
+    original.calibration5()
+    supplementary_decision_curve(pd.read_csv(DATA / "decision_curves.csv"))
+    original.decision_curve("5_year", "S5_Fig", "Five-year decision-curve analysis")
+    original.sensitivity()
 
 
 if __name__ == "__main__":

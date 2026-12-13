@@ -1,7 +1,4 @@
 from pathlib import Path
-import sys
-import json
-import PIL
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -15,8 +12,8 @@ from PIL import Image
 
 ROOT = Path.cwd()
 WORK = ROOT / "results" / "csv"
-BUILD = ROOT / "results" / "submission_figures"
-BUILD.mkdir(exist_ok=True)
+BUILD = ROOT / "results" / "revision" / "figures"
+BUILD.mkdir(exist_ok=True, parents=True)
 C = dict(
     teal="#168F98",
     coral="#DE806B",
@@ -97,7 +94,7 @@ def save(fig, name, facts):
             clipped.append(t.get_text())
     if clipped:
         raise RuntimeError(f"{name}: text outside canvas: {clipped}")
-    tiff_path = BUILD / (name + ".tiff")
+    tiff_path = BUILD / (name + ".tif")
     fig.savefig(tiff_path, dpi=600, pil_kwargs={"compression": "tiff_lzw"})
     with Image.open(tiff_path) as im:
         rgb = im.convert("RGB")
@@ -116,7 +113,7 @@ def save(fig, name, facts):
 def figure1():
     f = read("cohort_flow").set_index("step").n
     o = read("cohort_overview").set_index("metric").value
-    fig = plt.figure(figsize=(7.8, 6.4))
+    fig = plt.figure(figsize=(7.5, 6.4))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.axis("off")
     ax.set_xlim(0, 1)
@@ -292,7 +289,7 @@ def figure1():
         box(xx, 0.035, 0.266, 0.099, title, f"N = {n:,}", fill, border, ts=8, cs=12)
     save(
         fig,
-        "Figure1_CohortFlow",
+        "Fig1",
         {"cohort_counts": ns, "exclusions": side_ns, "outcomes": [v[1] for v in outcomes]},
     )
 
@@ -334,117 +331,6 @@ def regional_panel_axes(fig, regions):
     return b, y
 
 
-def figure2():
-    regions = read("region_summary").sort_values("region_index")
-    metrics = read("regional_model_metrics")
-    metrics = metrics[(metrics.metric == "AUC") & (metrics.horizon == "10_year")]
-    regional = metrics.pivot(index="region_index", columns="model", values="value").sort_index()
-    base = read("model_performance")
-    comp = read("final_model_comparison")
-    comp = comp[(comp.horizon == "10_year") & (comp.metric == "AUC")].set_index("model").value
-    values = [
-        base[
-            (base.model == "C0") & (base.horizon == "10_year") & (base.metric == "AUC")
-        ].value.iloc[0],
-        comp["M1_primary"],
-        comp["M1_recalibrated"],
-        comp["simplified_score"],
-        comp["ranger_survival_forest"],
-    ]
-    fig = plt.figure(figsize=(8.6, 7.4))
-    panel(fig, 0.03, 0.97, "A", "Participants and events by study region", size=9.5)
-    panel(fig, 0.57, 0.97, "B", "Regional discrimination", size=9.5)
-    panel(fig, 0.03, 0.454, "C", "Model comparison", size=9.5)
-    panel(fig, 0.57, 0.454, "D", "High-risk enrichment", size=9.5)
-    b, y = regional_panel_axes(fig, regions)
-    for yy, m, c in zip(y, regional.M1, regional.C0):
-        b.plot([c, m], [yy, yy], color="#C6D2D6", lw=1.3, zorder=1)
-    b.scatter(regional.C0, y, s=29, facecolors="white", edgecolors=C["blue"], linewidth=1, zorder=2)
-    b.scatter(regional.M1, y, s=27, color=C["teal"], edgecolors="white", linewidth=0.4, zorder=3)
-    b.set_yticks(y, regions.region_name, fontsize=7.8)
-    b.set_xlim(0.595, 0.82)
-    b.set_xticks([0.60, 0.65, 0.70, 0.75, 0.80])
-    b.set_xlabel("10-year AUC", labelpad=8, fontsize=8.5)
-    b.legend(
-        handles=[
-            Line2D([], [], marker="o", ls="", color=C["teal"], label="M1", ms=5),
-            Line2D([], [], marker="o", ls="", mfc="white", mec=C["blue"], label="C0", ms=5),
-        ],
-        loc="lower right",
-        bbox_to_anchor=(1, 1.05),
-        ncol=2,
-        handletextpad=0.35,
-        columnspacing=1.2,
-        fontsize=8,
-    )
-    c = clean(fig.add_axes([0.228, 0.115, 0.277, 0.259]), "x")
-    c.spines["left"].set_visible(False)
-    c.tick_params(axis="y", length=0)
-    names = [
-        "C0 age + sex",
-        "M1 primary",
-        "M1 recalibrated",
-        "Simplified score",
-        "Random survival forest",
-    ]
-    colors = [C["blue"], C["teal"], C["coral"], C["purple"], C["gold"]]
-    c.set_xlim(0.50, 0.805)
-    c.set_ylim(4.6, -0.6)
-    c.set_yticks(np.arange(5), names, fontsize=8.1)
-    c.set_xticks([0.5, 0.6, 0.7, 0.8])
-    c.set_xlabel("10-year AUC", labelpad=8, fontsize=8.5)
-    c.axvline(0.70, color=C["line"], ls=(0, (2, 3)), lw=0.85, zorder=0)
-    for i, (value, color) in enumerate(zip(values, colors)):
-        c.axhline(i, color="#F1F4F5", lw=0.7, zorder=0)
-        c.scatter([value], [i], s=42, color=color, edgecolor="white", lw=0.7, zorder=3)
-        c.text(value + 0.013, i, f"{value:.4f}", va="center", fontsize=8.1, color=C["ink"])
-    d = clean(fig.add_axes([0.642, 0.115, 0.331, 0.259]), "y")
-    width = 0.23
-    enrich = {}
-    for j, (fn, label, color) in enumerate(
-        [
-            ("m1_risk_enrichment", "M1", C["teal"]),
-            ("simplified_score_risk_enrichment", "Simplified score", C["purple"]),
-            ("ranger_risk_enrichment", "Random survival forest", C["gold"]),
-        ]
-    ):
-        dt = read(fn)
-        dt = dt[dt.horizon == "10_year"].sort_values("threshold")
-        v = dt.enrichment_vs_overall.to_numpy()
-        enrich[label] = v.tolist()
-        xx = np.arange(3) + (j - 1) * width
-        d.bar(xx, v, width=0.195, color=color, edgecolor="none", label=label, zorder=2)
-        for px, pv in zip(xx, v):
-            d.text(px, pv + 0.085, f"{pv:.2f}", ha="center", fontsize=7.1)
-    d.set_ylim(0, 4.3)
-    d.set_yticks([0, 1, 2, 3, 4])
-    d.set_xticks([0, 1, 2], ["Top 1%", "Top 5%", "Top 10%"], fontsize=8)
-    d.set_ylabel("Observed risk enrichment", fontsize=8.5, labelpad=7)
-    d.set_xlabel("Risk group", fontsize=8.5, labelpad=8)
-    d.legend(
-        loc="lower right",
-        bbox_to_anchor=(1.02, 1.02),
-        fontsize=7.5,
-        ncol=1,
-        handlelength=0.9,
-        labelspacing=0.25,
-        handletextpad=0.45,
-        borderaxespad=0,
-    )
-    save(
-        fig,
-        "Figure2_CompositeModelSummary_10Year",
-        {
-            "region_participants": regions.participants.tolist(),
-            "region_events": regions.c25_events.tolist(),
-            "regional_M1": regional.M1.tolist(),
-            "regional_C0": regional.C0.tolist(),
-            "model_auc": values,
-            "enrichment": enrich,
-        },
-    )
-
-
 def calibration(ax, horizon, after=False):
     dt = read("m1_calibration")
     dt = dt[dt.horizon == horizon].sort_values("predicted_mean")
@@ -475,7 +361,7 @@ def calibration(ax, horizon, after=False):
             ms=4,
             markeredgecolor="white",
             markeredgewidth=0.65,
-            label="Recalibrated M1",
+            label="Updated M1",
             zorder=4,
         )
     ax.set_xlim(-limit * 0.015, limit)
@@ -494,9 +380,9 @@ def calibration(ax, horizon, after=False):
 
 
 def figure3():
-    fig = plt.figure(figsize=(7.9, 4.2))
+    fig = plt.figure(figsize=(7.5, 4.2))
     panel(fig, 0.045, 0.953, "A", "Original M1 calibration", size=9.5)
-    panel(fig, 0.547, 0.953, "B", "Before and after monotone recalibration", size=9.4)
+    panel(fig, 0.547, 0.953, "B", "Isotonic update in the same cohort", size=9.4)
     a = fig.add_axes([0.092, 0.172, 0.365, 0.686])
     b = fig.add_axes([0.595, 0.172, 0.365, 0.686])
     orig = calibration(a, "10_year")
@@ -513,7 +399,7 @@ def figure3():
     a.text(
         0.07,
         0.93,
-        f"Top-decile P/O = {before:.2f}\nAUC = {perf['AUC']:.4f}\nBrier = {perf['Brier']:.6f}",
+        f"Top-decile P/O = {before:.2f}\nAUC = {perf['AUC']:.3f}\nBrier = {perf['Brier']:.6f}",
         transform=a.transAxes,
         va="top",
         fontsize=8.2,
@@ -523,7 +409,7 @@ def figure3():
     b.text(
         0.53,
         0.105,
-        f"Top-decile P/O:\nOriginal = {before:.2f}\nRecalibrated = {after:.2f}",
+        f"Top-decile P/O:\nOriginal = {before:.2f}\nUpdated = {after:.2f}",
         transform=b.transAxes,
         va="bottom",
         fontsize=8,
@@ -531,7 +417,7 @@ def figure3():
     )
     save(
         fig,
-        "Figure3_Calibration_10Year",
+        "Fig3",
         {
             "original": orig.to_dict("records"),
             "recalibrated": read("m1_recalibrated_calibration").to_dict("records"),
@@ -559,7 +445,7 @@ def decision_curve(horizon, name, title):
             color=color,
             ls=ls,
             lw=lw,
-            label=strat,
+            label=strat.replace("Treat", "Assess"),
             zorder=3 if strat == "M1" else 2,
         )
     ax.scatter(
@@ -572,7 +458,7 @@ def decision_curve(horizon, name, title):
         zorder=5,
     )
     handles, labels = ax.get_legend_handles_labels()
-    order = [labels.index(s) for s in ["M1", "Treat all", "Treat none"]]
+    order = [labels.index(s) for s in ["M1", "Assess all", "Assess none"]]
     ax.legend(
         [handles[i] for i in order],
         [labels[i] for i in order],
@@ -583,7 +469,7 @@ def decision_curve(horizon, name, title):
     ax.text(
         0.62,
         0.78,
-        "Selected thresholds:\n"
+        "Selected thresholds\n"
         + "\n".join(
             f"{r.threshold_percent:.2f}%: {r.net_benefit_per_100000:.1f}"
             for r in selected.itertuples()
@@ -610,19 +496,19 @@ def decision_curve(horizon, name, title):
 
 
 def spline():
-    fig = plt.figure(figsize=(7.8, 3.65))
+    fig = plt.figure(figsize=(7.5, 3.65))
     panel(fig, 0.045, 0.942, "A", "Age spline effect", size=10)
     panel(fig, 0.55, 0.942, "B", "BMI spline effect", size=10)
     a = clean(fig.add_axes([0.105, 0.20, 0.36, 0.64]), "y")
     b = clean(fig.add_axes([0.612, 0.20, 0.35, 0.64]), "y")
     facts = {}
-    for ax, name, xlabel in [(a, "age", "Age (years)"), (b, "bmi", "BMI (kg/m^2)")]:
+    for ax, name, xlabel in [(a, "age", "Age (years)"), (b, "bmi", "BMI (kg/m²)")]:
         d = pd.read_csv(WORK / (name + "_spline.csv"))
         facts[name] = d.to_dict("records")
         ax.axhline(1, color="#99A9B0", ls=(0, (3, 3)), lw=1)
         ax.plot(d.x, d.relative_hazard, color=C["teal"], lw=2)
         ax.set_xlabel(xlabel, labelpad=10)
-        ax.set_ylabel("Relative hazard ratio", labelpad=10)
+        ax.set_ylabel("Subdistribution hazard ratio", labelpad=10)
         if name == "age":
             ax.set_xlim(33.5, 81)
             ax.set_ylim(0.1, 3.95)
@@ -633,7 +519,7 @@ def spline():
             ax.set_ylim(0.795, 1.175)
             ax.set_xticks([20, 25, 30, 35])
             ax.set_yticks(np.arange(0.8, 1.16, 0.05))
-    save(fig, "SupplementaryFigureS1_M1SplineEffects", facts)
+    save(fig, "S1_Fig", facts)
 
 
 def calibration5():
@@ -650,13 +536,13 @@ def calibration5():
     ax.text(
         0.065,
         0.94,
-        f"AUC = {perf['AUC']:.4f}\nBrier = {perf['Brier']:.6f}",
+        f"AUC = {perf['AUC']:.3f}\nBrier = {perf['Brier']:.6f}",
         transform=ax.transAxes,
         va="top",
         fontsize=9,
         linespacing=1.6,
     )
-    save(fig, "SupplementaryFigureS2_Calibration_5Year", d.to_dict("records"))
+    save(fig, "S3_Fig", d.to_dict("records"))
 
 
 def sensitivity():
@@ -722,33 +608,5 @@ def sensitivity():
         columnspacing=1.6,
     )
     save(
-        fig, "SupplementaryFigureS4_SensitivityTopDecile_10Year", d.reset_index().to_dict("records")
-    )
-
-
-if __name__ == "__main__":
-    control = ROOT / "results" / "control"
-    control.mkdir(exist_ok=True, parents=True)
-    pd.DataFrame(
-        [
-            ("Python", "3.8.20", sys.version.split()[0]),
-            ("matplotlib", "3.7.5", matplotlib.__version__),
-            ("numpy", "1.24.3", np.__version__),
-            ("pandas", "2.0.3", pd.__version__),
-            ("Pillow", "10.4.0", PIL.__version__),
-        ],
-        columns=["package", "reference", "installed"],
-    ).to_csv(control / "plot_versions.csv", index=False)
-    figure1()
-    figure2()
-    figure3()
-    decision_curve("10_year", "Figure4_DecisionCurve_10Year", "Ten-year decision-curve analysis")
-    spline()
-    calibration5()
-    decision_curve(
-        "5_year", "SupplementaryFigureS3_DecisionCurve_5Year", "Five-year decision-curve analysis"
-    )
-    sensitivity()
-    (control / "submission_figure_data.json").write_text(
-        json.dumps(AUDIT, default=lambda x: x.item(), ensure_ascii=False), encoding="utf8"
+        fig, "S6_Fig", d.reset_index().to_dict("records")
     )

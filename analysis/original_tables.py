@@ -143,9 +143,9 @@ ROWS = [
         "cirrhosis_hep_diag",
         "Cirrhosis or hepatitis history",
         "Medical history",
-        "Screened but not retained",
+        "Extended candidate",
         "Not retained in M1",
-        "Very sparse exposed case support in the analytic cohort",
+        "Outside the seven predictors selected before full-cohort outcomes were examined",
     ),
     (
         "peptic_ulcer_diag",
@@ -159,9 +159,9 @@ ROWS = [
         "kidney_dis_diag",
         "Kidney disease history",
         "Medical history",
-        "Screened but not retained",
+        "Extended candidate",
         "Not retained in M1",
-        "Very sparse exposed case support in the analytic cohort",
+        "Outside the seven predictors selected before full-cohort outcomes were examined",
     ),
 ]
 root = Path.cwd() / "results"
