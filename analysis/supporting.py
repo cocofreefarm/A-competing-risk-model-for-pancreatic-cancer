@@ -43,6 +43,38 @@ def interval(row, digits, value="value"):
     return result.replace("-", "−")
 
 
+inputs = pd.read_csv("data/intermediate/model_input.csv", usecols=[
+    "region_code", "age_years", "sex_female", "smoking_category", "bmi_calc",
+    "diabetes_phenotype", "gall_diag", "family_cancer_any", "event_within_5y", "event_within_10y"])
+assert len(inputs) == len(frame)
+
+
+def describe(data):
+    return {
+        "Median age (years)": data.age_years.median(),
+        "Female (%)": 100 * data.sex_female.mean(),
+        "Current smoker (%)": 100 * data.smoking_category.eq(4).mean(),
+        "Median BMI (kg/m2)": data.bmi_calc.median(),
+        "Diabetes or hyperglycemia (%)": 100 * data.diabetes_phenotype.gt(0).mean(),
+        "Gallbladder disease (%)": 100 * data.gall_diag.eq(1).mean(),
+        "Family cancer history (% of nonmissing)": 100 * data.family_cancer_any.mean(),
+    }
+
+
+descriptions = {}
+for reg in regional.itertuples():
+    mask = inputs.region_code == reg.region_code
+    train, held = inputs.loc[~mask], inputs.loc[mask]
+    assert len(held) == reg.participants
+    left, right = describe(train), describe(held)
+    for y in (5, 10):
+        details = {"Training participants": str(len(train)),
+                   "Training cases by horizon": str(int(train[f"event_within_{y}y"].sum()))}
+        for label, value in left.items():
+            details[f"{label}, training vs held-out"] = f"{value:.2f} vs {right[label]:.2f}"
+        descriptions[reg.region_code, y] = details
+
+
 def regional_row(d, years, name, index="", code="", total=""):
     first = d.iloc[0]
     result = {"Study region or summary": name, "Study index": index, "CKB region code": code,
@@ -53,6 +85,8 @@ def regional_row(d, years, name, index="", code="", total=""):
         result[label] = interval(item, digits)
         if code == "" and metric == "delta_AUC":
             result[label] += f" (paired P = {item.p:.3f})"
+    if code != "":
+        result.update(descriptions[code, years])
     rows.append(result)
 
 
