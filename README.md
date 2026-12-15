@@ -1,6 +1,6 @@
 # Pancreatic cancer risk prediction in the China Kadoorie Biobank
 
-Analysis code for *Development and geographic internal-external validation of a competing-risk model for pancreatic cancer in 0.5 million Chinese adults* (PONE-D-26-55866).
+Analysis code for *Development and geographic internal-external validation of a competing-risk model for pancreatic cancer in 0.5 million Chinese adults* .
 
 ## Reproduce the analysis
 
